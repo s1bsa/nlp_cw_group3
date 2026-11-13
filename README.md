@@ -1,2 +1,22 @@
 # nlp_cw_group3
-Repository for shared work on 6CCSANLP coursework
+
+Repository for shared work on 6CCSANLP coursework.
+
+## Setup / Install
+
+Create virtual environment and install dependencies
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate # On Windows .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Go to KEATS and download the `hotpot_dev_fullwiki_v1.json` file and move it into the data directory
+
+## Evaluation
+
+Run the evaluation script
+```bash
+python3 scripts/hotpot_evaluate_v1.py <path_to_prediction> ./data/hotpot_dev_fullwiki_v1.json
+```
