@@ -10,9 +10,11 @@ Create virtual environment and install dependencies
 python3 -m venv .venv
 source .venv/bin/activate # On Windows .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Go to KEATS and download the `hotpot_dev_fullwiki_v1.json` file and move it into the data directory
+Go to KEATS and download the `hotpot_dev_fullwiki_v1.json` file and move it into the data directory.
+Open `.env` and replace `<your-api-key>` with your own Mistral API key:.
 
 ## Evaluation
 
