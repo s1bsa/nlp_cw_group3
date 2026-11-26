@@ -1,9 +1,5 @@
-from .dataset import HotpotQADataset
-from .models import SupportingFact, Context, Question
+from .hotpotqa import HotpotQADataset
 
 __all__ = [
     "HotpotQADataset",
-    "SupportingFact",
-    "Context",
-    "Question",
 ]

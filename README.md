@@ -22,3 +22,9 @@ Run the evaluation script
 ```bash
 python3 scripts/hotpot_evaluate_v1.py <path_to_prediction> ./data/hotpot_dev_fullwiki_v1.json
 ```
+
+## Development
+To run the `run.py` script
+```bash
+python3 -m scripts.run
+```

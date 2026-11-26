@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.dataset import HotpotQADataset
+from src.hotpotqa import HotpotQADataset
 
 def main() -> None:
     path = Path("./data/hotpot_dev_fullwiki_v1.json")
