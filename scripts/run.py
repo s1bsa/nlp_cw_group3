@@ -1,3 +1,4 @@
+from src.agents import ZeroShotAgent
 from src.core import LLM, Settings
 from src.hotpotqa import HotpotQADataset
 
@@ -11,19 +12,10 @@ def main() -> None:
     print(f"Answer: {question.answer}")
 
     llm = LLM(settings)
-    response = llm.generate(messages=[
-        {
-            "role": "system",
-            "content": "Answer the question concisely",
-        },
-        {
-            "role": "user",
-            "content": question.question
-        }
-    ])
+    zero_shot = ZeroShotAgent(llm)
 
-    print(f"LLM's answer: {response}")
-
+    agent_answer = zero_shot.answer(question)
+    print(f"Agent's answer: {agent_answer}")
 
 
 if __name__ == "__main__":

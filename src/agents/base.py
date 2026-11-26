@@ -1,0 +1,12 @@
+from abc import ABC, abstractmethod
+
+from ..core import LLM
+from ..hotpotqa import Question
+
+class Agent(ABC):
+    def __init__(self, llm: LLM) -> None:
+        self.llm = llm
+
+    @abstractmethod
+    def answer(self, question: Question) -> str:
+        pass
