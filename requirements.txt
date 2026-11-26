@@ -1,1 +1,2 @@
+pydantic==2.14.4
 ujson==6.1.0
