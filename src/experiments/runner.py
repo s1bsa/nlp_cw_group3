@@ -1,0 +1,16 @@
+from ..agents import Agent
+from ..hotpotqa import HotpotQADataset
+
+class Runner:
+
+    def __init__(self, dataset: HotpotQADataset, agent: Agent) -> None:
+        self.dataset = dataset
+        self.agent = agent
+
+    def run(self, max_questions: int | None = None) -> dict[str, str]:
+        predictions = {}
+        for index, question in enumerate(self.dataset):
+            if max_questions is not None and index >= max_questions:
+                break
+            predictions[question.id] = self.agent.answer(question)
+        return predictions
