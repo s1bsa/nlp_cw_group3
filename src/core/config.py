@@ -12,4 +12,7 @@ class Settings(BaseSettings):
     API_KEY: SecretStr
     MODEL: str
 
+    TEMPERATURE: float = 0.0
+    MAX_TOKENS: int = 256
+
     DATASET_PATH: Path = Path("./data/hotpot_dev_fullwiki_v1.json")
