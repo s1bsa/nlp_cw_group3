@@ -1,16 +1,20 @@
-from pathlib import Path
-
+from src.agents import ZeroShotAgent
+from src.core import LLM, Settings
+from src.experiments import Runner
 from src.hotpotqa import HotpotQADataset
 
 def main() -> None:
-    path = Path("./data/hotpot_dev_fullwiki_v1.json")
-    dataset = HotpotQADataset(path)
+    settings = Settings()
 
-    question = dataset[0]
+    dataset = HotpotQADataset(settings.DATASET_PATH)
 
-    print(question.id)
-    print(question.question)
-    print(question.answer)
+    llm = LLM(settings)
+    zero_shot = ZeroShotAgent(llm)
+
+    runner = Runner(dataset, zero_shot)
+    predictions = runner.run(2)
+    print(predictions)
+
 
 if __name__ == "__main__":
     main()
