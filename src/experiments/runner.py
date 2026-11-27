@@ -1,5 +1,5 @@
 from ..agents import Agent
-from ..hotpotqa import HotpotQADataset
+from ..hotpotqa import HotpotQADataset, Prediction
 
 class Runner:
 
@@ -7,7 +7,7 @@ class Runner:
         self.dataset = dataset
         self.agent = agent
 
-    def run(self, max_questions: int | None = None) -> dict[str, str]:
+    def run(self, max_questions: int | None = None) -> dict[str, Prediction]:
         predictions = {}
         for index, question in enumerate(self.dataset):
             if max_questions is not None and index >= max_questions:

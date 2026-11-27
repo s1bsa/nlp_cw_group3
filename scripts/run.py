@@ -12,8 +12,8 @@ def main() -> None:
     zero_shot = ZeroShotAgent(llm)
 
     runner = Runner(dataset, zero_shot)
-    answers = runner.run(2)
-    print(answers)
+    predictions = runner.run(2)
+    print(predictions)
 
 
 if __name__ == "__main__":

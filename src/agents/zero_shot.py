@@ -1,9 +1,13 @@
 from .base import Agent
-from ..hotpotqa import Question
+from .schemas import AnswerOutput
+from ..core import LLM
+from ..hotpotqa import Question, Prediction
 
 class ZeroShotAgent(Agent):
+    def __init__(self, llm: LLM) -> None:
+        super().__init__(llm)
 
-    def answer(self, question: Question) -> str:
+    def answer(self, question: Question) -> Prediction:
         response = self.llm.generate(
             messages=[
                 {
@@ -14,6 +18,7 @@ class ZeroShotAgent(Agent):
                     "role": "user",
                     "content": question.question,
                 }
-            ]
+            ],
+            response_format=AnswerOutput,
         )
-        return response
+        return Prediction(answer=response.answer)

@@ -34,3 +34,7 @@ class Question(BaseModel):
     context: list[Context]
     type: Literal["comparison", "bridge"]
     level: Literal["easy", "medium", "hard"]
+
+class Prediction(BaseModel):
+    answer: str
+    supporting_facts: list[SupportingFact] | None = None
