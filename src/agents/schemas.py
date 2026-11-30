@@ -8,3 +8,9 @@ class AnswerOutput(BaseModel):
 class AnswerWithFactsOutput(BaseModel):
     answer: str
     supporting_facts: list[SupportingFact]
+
+class ParagraphSelection(BaseModel):
+    paragraph_ids: list[int]
+
+class BridgeEntityOutput(BaseModel):
+    bridge_entity: str
