@@ -14,3 +14,8 @@ class ParagraphSelection(BaseModel):
 
 class BridgeEntityOutput(BaseModel):
     bridge_entity: str
+
+class AnswerWithFactsOutput(BaseModel):
+    reasoning: str
+    answer: str
+    supporting_facts: list[SupportingFact]

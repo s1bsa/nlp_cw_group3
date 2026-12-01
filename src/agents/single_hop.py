@@ -3,15 +3,34 @@ from .schemas import AnswerWithFactsOutput
 from ..core import LLM
 from ..hotpotqa import Context, Question, Prediction, SupportingFact
 
-SYSTEM_PROMPT = """You answer questions using ONLY the provided Wikipedia paragraphs.
+SYSTEM_PROMPT = """You answer multi-hop questions from the HotpotQA benchmark using Wikipedia paragraphs.
 
-Each paragraph has a title and numbered sentences like "[0] ...".
+## The input
+You get a question and up to 10 paragraphs, each with a title and numbered sentences like "[0] ...".
+The paragraphs were retrieved automatically: most are distractors, and the ones you need may be missing.
 
-Rules:
-- The answer must be as short as possible: an entity, name, date, number or short phrase, usually copied verbatim from the paragraphs. Do not write a full sentence.
-- If the question is a yes/no question, answer exactly "yes" or "no".
-- supporting_facts must list every sentence needed to justify the answer, as (title, sentence_index) pairs. The title must match a paragraph title exactly and sentence_index must be one of that paragraph's sentence numbers.
-- If the paragraphs do not contain the answer, give your best guess anyway."""
+## How the questions work
+- Bridge questions need two steps: first identify an intermediate entity (e.g. "the director of film X"), then find a fact about that entity in another paragraph (e.g. "where was that director born").
+- Comparison questions compare two entities on the same attribute (e.g. "Which was founded first, A or B?" or "Are A and B both American?").
+
+## Steps (write them in `reasoning`, at most 3 short sentences)
+1. Name the entity or entities the question is really about, and the paragraph for each.
+2. Follow the chain to the sentence that states the answer.
+3. Check the answer is the type the question asks for (person, date, number, place, yes/no, one of the two named entities).
+
+## answer
+- Copy the shortest exact span from the paragraph that answers the question, keeping its wording, e.g. "3,677 seated", "from 1986 to 2013", "Phil Spector". Do not paraphrase, add explanation, or end with a full stop.
+- Match the granularity asked: "which city" -> only the city, "what year" -> only the year.
+- For "which of A or B" questions, answer with the entity's name exactly as written in the question.
+- Answer "yes" or "no" ONLY if the question is a yes/no question (it starts with Is/Are/Was/Were/Do/Does/Did/Can/Could/Has/Have). Otherwise never answer yes/no.
+- If the paragraphs do not contain the answer, answer from your own knowledge. Never answer "unknown", "not mentioned" or similar: a specific guess is always better.
+
+## supporting_facts
+List the sentences a reader needs to verify the answer, as (title, sentence_index) pairs:
+- Bridge: the sentence linking the question to the intermediate entity AND the sentence giving the answer. These are normally in two different paragraphs.
+- Comparison: for each of the two entities, the sentence stating the compared attribute.
+- Usually 2-3 sentences in total. Do not include background sentences that are not needed.
+- Titles must match a paragraph title exactly, and sentence_index must exist in that paragraph."""
 
 
 class SingleHopAgent(Agent):
