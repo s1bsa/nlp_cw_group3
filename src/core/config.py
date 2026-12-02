@@ -16,3 +16,4 @@ class Settings(BaseSettings):
     MAX_TOKENS: int = 256
 
     DATASET_PATH: Path = Path("./data/hotpot_dev_fullwiki_v1.json")
+    RESULTS_PATH: Path = Path("./results")
