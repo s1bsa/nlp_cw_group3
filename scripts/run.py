@@ -22,7 +22,7 @@ def main(num_predictions: int | None = None) -> None:
     results = evaluator.evaluate(predictions)
 
     writer = ResultsWriter(settings.RESULTS_PATH)
-    path = writer.write(results, zero_shot, settings, num_predictions)
+    path = writer.write(results, zero_shot, num_predictions)
     print(f"Saved results to {path}")
 
 
