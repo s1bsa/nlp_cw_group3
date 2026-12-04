@@ -3,7 +3,6 @@ from datetime import datetime
 from pathlib import Path
 
 from ..agents import Agent
-from ..core import Settings
 
 
 class ResultsWriter:
