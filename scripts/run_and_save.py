@@ -7,7 +7,7 @@ import json
 import time
 
 NUM_QUESTIONS = 100
-SLEEP_SECONDS = 1.0  # pause between questions to stay under the API rate limit
+SLEEP_SECONDS = 4.0  # pause between questions to stay under the API rate limit
 
 
 def save_predictions(predictions: dict[str, Prediction], file_name: str) -> None:
@@ -28,11 +28,11 @@ def main() -> None:
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
     llm = LLM(settings)
-    file_name = "predictions_single_hop.json"
+    file_name = "predictions_multi_hop.json"
     zero_shot = ZeroShotAgent(llm)
     single_hop = SingleHopAgent(llm)
     multi_hop = MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1)
-    agent = single_hop  # you can swap agents
+    agent = multi_hop  # you can swap agents
 
     predictions: dict[str, Prediction] = {}
     failed: list[str] = []
