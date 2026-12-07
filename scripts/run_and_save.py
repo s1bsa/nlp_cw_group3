@@ -1,5 +1,5 @@
 from src.agents.zero_shot import ZeroShotAgent
-from src.agents import SingleHopAgent, BM25SingleHopAgent
+from src.agents import SingleHopAgent, BM25SingleHopAgent, BM25MultiHopAgent
 from src.retrieval import BM25Index
 from pathlib import Path
 from src.agents.multi_hop import MultiHopAgent
@@ -35,8 +35,9 @@ def main() -> None:
         "single_hop": lambda: SingleHopAgent(llm),
         "bm25_single_hop": lambda: BM25SingleHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10),
         "multi_hop": lambda: MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1),
+        "bm25_multi_hop": lambda: BM25MultiHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1,),
     }
-    agent_name = "bm25_single_hop"  # you can swap agents
+    agent_name = "bm25_multi_hop"  # you can swap agents
     agent = agents[agent_name]()
     file_name = f"predictions_{agent_name}.json"
 

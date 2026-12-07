@@ -3,6 +3,7 @@ from .schemas import AnswerOutput, AnswerWithFactsOutput, BridgeEntityOutput, Pa
 from .multi_hop import MultiHopAgent
 from .single_hop import SingleHopAgent
 from .bm25_single_hop import BM25SingleHopAgent
+from .bm25_multi_hop import BM25MultiHopAgent
 from .zero_shot import ZeroShotAgent
 
 __all__ = [
@@ -14,5 +15,6 @@ __all__ = [
     "MultiHopAgent",
     "SingleHopAgent",
     "BM25SingleHopAgent",
+    "BM25MultiHopAgent",
     "ZeroShotAgent",
 ]
