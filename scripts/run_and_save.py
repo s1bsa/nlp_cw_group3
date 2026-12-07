@@ -1,13 +1,14 @@
 from src.agents.zero_shot import ZeroShotAgent
-from src.agents import SingleHopAgent
+from src.agents import SingleHopAgent, BM25SingleHopAgent
+from src.retrieval import BM25Index
+from pathlib import Path
 from src.agents.multi_hop import MultiHopAgent
 from src.core import LLM, Settings
 from src.hotpotqa import HotpotQADataset, Prediction
 import json
-import time
 
 NUM_QUESTIONS = 100
-SLEEP_SECONDS = 4.0  # pause between questions to stay under the API rate limit
+BM25_INDEX_PATH = Path("data/bm25_index.pkl")  
 
 
 def save_predictions(predictions: dict[str, Prediction], file_name: str) -> None:
@@ -28,11 +29,17 @@ def main() -> None:
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
     llm = LLM(settings)
-    file_name = "predictions_multi_hop.json"
-    zero_shot = ZeroShotAgent(llm)
-    single_hop = SingleHopAgent(llm)
-    multi_hop = MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1)
-    agent = multi_hop  # you can swap agents
+    # Agents are built only when chosen, so the BM25 index (slow, large) only loads when needed
+    agents = {
+        "zero_shot": lambda: ZeroShotAgent(llm),
+        "single_hop": lambda: SingleHopAgent(llm),
+        "bm25_single_hop": lambda: BM25SingleHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10),
+        "multi_hop": lambda: MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1),
+    }
+    agent_name = "bm25_single_hop"  # you can swap agents
+    agent = agents[agent_name]()
+    file_name = f"predictions_{agent_name}.json"
+
 
     predictions: dict[str, Prediction] = {}
     failed: list[str] = []
@@ -50,7 +57,6 @@ def main() -> None:
         # Save after every question so progress survives a crash or Ctrl+C
         save_predictions(predictions, file_name)
         print(f"{index + 1}/{NUM_QUESTIONS} done ({len(failed)} failed)")
-        time.sleep(SLEEP_SECONDS)
 
     if failed:
         print(f"\n{len(failed)} questions failed and were scored as empty answers: {failed}")
