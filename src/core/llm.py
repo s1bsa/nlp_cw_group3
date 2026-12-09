@@ -41,4 +41,14 @@ class LLM:
         if parsed is None:
             raise ValueError("LLM returned no structured output")
         return parsed
+
+    def ask(self, system: str, user: str, response_format: type[T]) -> T:
+        """One system prompt + one user message: the shape of every call the agents make."""
+        return self.generate(
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            response_format=response_format,
+        )
     

@@ -5,10 +5,15 @@ from pathlib import Path
 from src.agents.multi_hop import MultiHopAgent
 from src.core import LLM, Settings
 from src.hotpotqa import HotpotQADataset, Prediction
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from itertools import islice
 import json
 
 NUM_QUESTIONS = 100
-BM25_INDEX_PATH = Path("data/bm25_index.pkl")  
+# Questions answered at the same time. Raise it to go faster; lower it if you hit the
+# API rate limit often (429 errors are retried automatically, but too many slow the run)
+NUM_WORKERS = 4
+BM25_INDEX_PATH = Path("data/bm25_index")  # folder built by scripts/build_bm25_index.py  
 
 
 def save_predictions(predictions: dict[str, Prediction], file_name: str) -> None:
@@ -42,22 +47,32 @@ def main() -> None:
     file_name = f"predictions_{agent_name}.json"
 
 
+    questions = list(islice(dataset, NUM_QUESTIONS))
     predictions: dict[str, Prediction] = {}
     failed: list[str] = []
-    for index, question in enumerate(dataset):
-        if index >= NUM_QUESTIONS:
-            break
-        try:
-            predictions[question.id] = agent.answer(question)
-        except Exception as error:
-            # Record an empty prediction so one failure doesn't stop the run (it scores 0)
-            print(f"Failed on {question.id}: {error}")
-            predictions[question.id] = Prediction(answer="", supporting_facts=[])
-            failed.append(question.id)
 
-        # Save after every question so progress survives a crash or Ctrl+C
-        save_predictions(predictions, file_name)
-        print(f"{index + 1}/{NUM_QUESTIONS} done ({len(failed)} failed)")
+    # Questions run in parallel threads: the agents spend nearly all their time waiting
+    # for the API. Results are collected here in the main thread, as each one finishes.
+    executor = ThreadPoolExecutor(max_workers=NUM_WORKERS)
+    futures = {executor.submit(agent.answer, question): question for question in questions}
+    try:
+        for done, future in enumerate(as_completed(futures), start=1):
+            question = futures[future]
+            try:
+                predictions[question.id] = future.result()
+            except Exception as error:
+                # Record an empty prediction so one failure doesn't stop the run (it scores 0)
+                print(f"Failed on {question.id}: {error}")
+                predictions[question.id] = Prediction(answer="", supporting_facts=[])
+                failed.append(question.id)
+
+            # Save after every question (in dataset order) so progress survives a crash or Ctrl+C
+            ordered = {q.id: predictions[q.id] for q in questions if q.id in predictions}
+            save_predictions(ordered, file_name)
+            print(f"{done}/{len(questions)} done ({len(failed)} failed)")
+    finally:
+        # On Ctrl+C, drop questions that have not started instead of waiting for them all
+        executor.shutdown(wait=False, cancel_futures=True)
 
     if failed:
         print(f"\n{len(failed)} questions failed and were scored as empty answers: {failed}")

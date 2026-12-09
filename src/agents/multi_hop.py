@@ -1,8 +1,10 @@
 from typing import Any
 
 from .base import Agent
-from .schemas import AnswerWithFactsOutput, BridgeEntityOutput, ParagraphSelection
-from .single_hop import SYSTEM_PROMPT as SINGLE_HOP_ANSWER_PROMPT, SingleHopAgent
+from .formatting import format_candidates, format_paragraphs
+from .prompts import ANSWER_RULES, SUPPORTING_FACTS_COMMON, SUPPORTING_FACTS_HEADER
+from .schemas import BridgeEntityOutput, ParagraphSelection
+from .single_hop import SYSTEM_PROMPT as SINGLE_HOP_ANSWER_PROMPT, user_prompt as single_hop_user_prompt
 from ..core import LLM
 from ..hotpotqa import Context, Question, Prediction
 
@@ -63,20 +65,12 @@ ANSWER_PROMPT = """You answer questions from the HotpotQA benchmark using Wikipe
 2. Find the sentence that states the answer.
 3. Check the answer is the type the question asks for (person, date, number, place, yes/no, one of the two named entities).
 
-## answer
-- Copy the shortest exact span from the paragraph that answers the question, keeping its wording, e.g. "3,677 seated", "from 1986 to 2013", "Phil Spector". Do not paraphrase, add explanation, or end with a full stop.
-- Match the granularity asked: "which city" -> only the city, "what year" -> only the year.
-- For "which of A or B" questions, answer with the entity's name exactly as written in the question.
-- Answer "yes" or "no" ONLY if the question is a yes/no question (it starts with Is/Are/Was/Were/Do/Does/Did/Can/Could/Has/Have). Otherwise never answer yes/no.
-- If the paragraphs do not contain the answer, answer from your own knowledge. Never answer "unknown", "not mentioned" or similar: a specific guess is always better.
+""" + ANSWER_RULES + """
 
-## supporting_facts
-List the sentences a reader needs to verify the answer, as (title, sentence_index) pairs:
+""" + SUPPORTING_FACTS_HEADER + """
 - Each hop contributes a fact, so normally cite at least one sentence from EACH selected paragraph. Skip a paragraph only if it turned out to be about the wrong entity.
 - Bridge: the sentence in the first paragraph that names the bridge entity, AND the sentence in the bridge entity's paragraph that gives the answer.
-- Comparison: for each of the two entities, the sentence stating the compared attribute.
-- Usually 2-3 sentences in total. Do not include background sentences that are not needed.
-- Titles must match a paragraph title exactly, and sentence_index must exist in that paragraph."""
+""" + SUPPORTING_FACTS_COMMON
 
 
 class MultiHopAgent(Agent):
@@ -105,25 +99,15 @@ class MultiHopAgent(Agent):
         self.use_bridge_entity = use_bridge_entity
         self.num_hops = num_hops
         self.paragraphs_per_hop = paragraphs_per_hop
-        # Per-question record of each hop (bridge entities, selections, reasoning) for error analysis
-        self.traces: dict[str, dict[str, Any]] = {}
 
     def extract_bridge_entity(
         self, question: Question, retrieved: list[Context]
     ) -> tuple[str | None, str]:
         """Returns (bridge entity or None if nothing more is needed, the model's reasoning)."""
-        response = self.llm.generate(
-            messages=[
-                {"role": "system", "content": BRIDGE_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        f"Question: {question.question}\n\n"
-                        f"Paragraphs read so far:\n\n{SingleHopAgent.format_paragraphs(retrieved)}"
-                    ),
-                },
-            ],
-            response_format=BridgeEntityOutput,
+        response = self.llm.ask(
+            BRIDGE_PROMPT,
+            f"Question: {question.question}\n\nParagraphs read so far:\n\n{format_paragraphs(retrieved)}",
+            BridgeEntityOutput,
         )
         entity = response.bridge_entity.strip()
         return entity or None, response.reasoning
@@ -156,28 +140,22 @@ class MultiHopAgent(Agent):
         bridge_entity: str | None,
     ) -> tuple[list[Context], str]:
         """Returns (selected candidate paragraphs, the model's reasoning)."""
-        # Show candidates in full (they are short): the first sentence alone often
-        # cannot tell apart entities with similar names
-        listing = "\n\n".join(
-            f"({i}) " + SingleHopAgent.format_paragraphs([ctx]).removeprefix("Title: ")
-            for i, ctx in enumerate(candidates)
-        )
         parts = [
             f"Question: {question.question}",
             f"Hop: {hop + 1} of {self.num_hops}",
         ]
         if retrieved:
-            parts.append(f"Paragraphs already read:\n\n{SingleHopAgent.format_paragraphs(retrieved)}")
+            parts.append(f"Paragraphs already read:\n\n{format_paragraphs(retrieved)}")
         if bridge_entity:
             parts.append(f"Bridge entity to look up next: {bridge_entity}")
-        parts.append(f"Candidate paragraphs:\n\n{listing}")
+        # Candidates are shown in full (they are short): the first sentence alone often
+        # cannot tell apart entities with similar names
+        parts.append(f"Candidate paragraphs:\n\n{format_candidates(candidates)}")
 
-        response = self.llm.generate(
-            messages=[
-                {"role": "system", "content": SELECT_PROMPT.format(k=self.paragraphs_per_hop)},
-                {"role": "user", "content": "\n\n".join(parts)},
-            ],
-            response_format=ParagraphSelection,
+        response = self.llm.ask(
+            SELECT_PROMPT.format(k=self.paragraphs_per_hop),
+            "\n\n".join(parts),
+            ParagraphSelection,
         )
         # Keep only valid, unrepeated ids, in the order given, capped at paragraphs_per_hop
         valid: list[int] = []
@@ -221,31 +199,16 @@ class MultiHopAgent(Agent):
         self.traces[question.id] = {"hops": hops, "used_fallback": not retrieved}
 
         if retrieved:
-            system_prompt = ANSWER_PROMPT
-            user_prompt = (
+            return self.answer_from(
+                retrieved,
+                ANSWER_PROMPT,
                 f"Question: {question.question}\n\n"
                 f"Retrieval chain:\n{self.format_chain(hops)}\n\n"
-                f"Paragraphs:\n\n{SingleHopAgent.format_paragraphs(retrieved)}"
+                f"Paragraphs:\n\n{format_paragraphs(retrieved)}",
             )
-            paragraphs = retrieved
-        else:
-            # Selection failed entirely: fall back to single-hop over the fallback paragraphs,
-            # with the single-hop prompt, which is written for ~10 unfiltered paragraphs
-            paragraphs = self.fallback_paragraphs(question)
-            system_prompt = SINGLE_HOP_ANSWER_PROMPT
-            user_prompt = (
-                f"Paragraphs:\n\n{SingleHopAgent.format_paragraphs(paragraphs)}\n\n"
-                f"Question: {question.question}"
-            )
-
-        response = self.llm.generate(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format=AnswerWithFactsOutput,
-        )
-        return Prediction(
-            answer=response.answer.strip(),
-            supporting_facts=SingleHopAgent.filter_facts(response.supporting_facts, paragraphs),
+        # Selection failed entirely: fall back to single-hop over the fallback paragraphs,
+        # with the single-hop prompt, which is written for ~10 unfiltered paragraphs
+        paragraphs = self.fallback_paragraphs(question)
+        return self.answer_from(
+            paragraphs, SINGLE_HOP_ANSWER_PROMPT, single_hop_user_prompt(question, paragraphs)
         )

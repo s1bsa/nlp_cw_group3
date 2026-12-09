@@ -1,9 +1,6 @@
-from typing import Any
-
-from .schemas import AnswerWithFactsOutput
-from .single_hop import SYSTEM_PROMPT, SingleHopAgent
+from .single_hop import SingleHopAgent
 from ..core import LLM
-from ..hotpotqa import Question, Prediction
+from ..hotpotqa import Context, Question
 from ..retrieval import BM25Index
 
 
@@ -19,27 +16,8 @@ class BM25SingleHopAgent(SingleHopAgent):
         super().__init__(llm)
         self.index = index
         self.k = k
-        # Retrieved titles per question, for retrieval recall and error analysis
-        self.traces: dict[str, dict[str, Any]] = {}
 
-    def answer(self, question: Question) -> Prediction:
+    def paragraphs(self, question: Question) -> list[Context]:
         paragraphs = self.index.search(question.question, k=self.k)
         self.traces[question.id] = {"retrieved": [ctx.title for ctx in paragraphs]}
-
-        response = self.llm.generate(
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        f"Paragraphs:\n\n{self.format_paragraphs(paragraphs)}\n\n"
-                        f"Question: {question.question}"
-                    ),
-                },
-            ],
-            response_format=AnswerWithFactsOutput,
-        )
-        return Prediction(
-            answer=response.answer.strip(),
-            supporting_facts=self.filter_facts(response.supporting_facts, paragraphs),
-        )
+        return paragraphs

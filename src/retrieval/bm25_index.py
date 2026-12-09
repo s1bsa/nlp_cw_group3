@@ -1,19 +1,25 @@
-"""BM25 index over Wikipedia paragraphs, built with LangChain's BM25Retriever.
+"""BM25 index over Wikipedia paragraphs, built with the bm25s library.
 
 Build it once (scripts/build_bm25_index.py), save it to disk, then any agent can load it
 and call `search(query, k)`, which returns paragraphs as the project's `Context` objects
 (the same type as `question.context`), so they can go straight into the existing prompts.
+
+bm25s precomputes every BM25 score into a sparse matrix, so a search only touches the
+paragraphs that contain a query word: milliseconds over 5M paragraphs, where LangChain's
+BM25Retriever (rank_bm25) loops over every paragraph in Python for every query word.
 """
 
 import bz2
 import json
-import pickle
 import re
 import tarfile
+import threading
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
-from langchain_community.retrievers import BM25Retriever
+import bm25s
+import numpy as np
+from bm25s.tokenization import Tokenized
 
 from ..hotpotqa import Context, HotpotQADataset
 
@@ -27,8 +33,8 @@ TOKEN_RE = re.compile(r"\w+")
 def tokenize(text: str) -> list[str]:
     """Lowercase, split into words, drop common stopwords.
 
-    LangChain's default just splits on spaces, so "Drescher," and "drescher" would not
-    match. Kept as a top-level function so the saved index can be pickled and reloaded.
+    Splitting on spaces alone would make "Drescher," and "drescher" different words.
+    Used both when building the index and for every query, so the two always match.
     """
     return [token for token in TOKEN_RE.findall(text.lower()) if token not in STOPWORDS]
 
@@ -100,37 +106,75 @@ def iter_dataset_paragraphs(dataset: HotpotQADataset) -> Iterator[Context]:
 
 
 class BM25Index:
-    def __init__(self, retriever: BM25Retriever) -> None:
-        self.retriever = retriever
+    """A BM25 index saved as a folder:
+
+      bm25s/            the bm25s score matrix and vocabulary
+      paragraphs.jsonl  one {"title", "sentences"} paragraph per line, in index order
+      offsets.npy       byte offset of each line, so a paragraph is read only when returned
+
+    Paragraph texts stay on disk, so loading takes seconds and little memory.
+    """
+
+    # Same BM25 parameters as rank_bm25's defaults, which the previous LangChain index used
+    K1 = 1.5
+    B = 0.75
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.retriever = bm25s.BM25.load(path / "bm25s", mmap=True, show_progress=False)
+        self.offsets = np.load(path / "offsets.npy")
+        self._paragraphs_file = (path / "paragraphs.jsonl").open("rb")
+        # seek + readline on the shared file must not interleave when agents run in threads
+        self._file_lock = threading.Lock()
 
     @classmethod
-    def build(cls, paragraphs: Iterable[Context]) -> "BM25Index":
-        texts, metadatas = [], []
-        for context in paragraphs:
-            # The title is part of the indexed text: titles carry a lot of signal in HotpotQA
-            texts.append(f"{context.title}. {' '.join(s.strip() for s in context.sentences)}")
-            metadatas.append({"title": context.title, "sentences": context.sentences})
-        retriever = BM25Retriever.from_texts(texts, metadatas=metadatas, preprocess_func=tokenize)
-        return cls(retriever)
+    def build(cls, paragraphs: Iterable[Context], path: Path) -> "BM25Index":
+        """Index the paragraphs, save the index to the `path` folder and return it loaded."""
+        path.mkdir(parents=True, exist_ok=True)
+        vocab: dict[str, int] = {}
+        token_ids: list[list[int]] = []
+        offsets: list[int] = []
+        with (path / "paragraphs.jsonl").open("wb") as out:
+            for context in paragraphs:
+                # The title is part of the indexed text: titles carry a lot of signal in HotpotQA
+                text = f"{context.title}. {' '.join(s.strip() for s in context.sentences)}"
+                # Token ids from one shared vocabulary keep memory low for millions of paragraphs
+                token_ids.append([vocab.setdefault(token, len(vocab)) for token in tokenize(text)])
+                offsets.append(out.tell())
+                line = json.dumps({"title": context.title, "sentences": context.sentences})
+                out.write(line.encode("utf-8") + b"\n")
 
-    def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("wb") as file:
-            pickle.dump(self.retriever, file, protocol=pickle.HIGHEST_PROTOCOL)
+        retriever = bm25s.BM25(k1=cls.K1, b=cls.B)
+        retriever.index(Tokenized(ids=token_ids, vocab=vocab), show_progress=True)
+        retriever.save(path / "bm25s", show_progress=False)
+        np.save(path / "offsets.npy", np.array(offsets, dtype=np.int64))
+        return cls(path)
 
     @classmethod
     def load(cls, path: Path) -> "BM25Index":
-        with path.open("rb") as file:
-            return cls(pickle.load(file))
+        return cls(path)
 
     def __len__(self) -> int:
-        return len(self.retriever.docs)
+        return len(self.offsets)
+
+    def paragraph(self, doc_id: int) -> Context:
+        with self._file_lock:
+            self._paragraphs_file.seek(int(self.offsets[doc_id]))
+            line = self._paragraphs_file.readline()
+        record = json.loads(line)
+        return Context(title=record["title"], sentences=record["sentences"])
 
     def search(self, query: str, k: int = 10) -> list[Context]:
-        """Top-k paragraphs for the query, best first."""
-        self.retriever.k = k
-        documents = self.retriever.invoke(query)
+        """Top-k paragraphs for the query, best first. Paragraphs sharing no word with
+        the query are never returned, so the list can be shorter than k."""
+        tokens = tokenize(query)
+        if not tokens or k <= 0:
+            return []
+        doc_ids, scores = self.retriever.retrieve(
+            [tokens], k=min(k, len(self)), show_progress=False
+        )
         return [
-            Context(title=doc.metadata["title"], sentences=doc.metadata["sentences"])
-            for doc in documents
+            self.paragraph(int(doc_id))
+            for doc_id, score in zip(doc_ids[0], scores[0])
+            if score > 0
         ]

@@ -1,7 +1,7 @@
 from .base import Agent
-from .schemas import AnswerWithFactsOutput
-from ..core import LLM
-from ..hotpotqa import Context, Question, Prediction, SupportingFact
+from .formatting import format_paragraphs
+from .prompts import ANSWER_RULES, SUPPORTING_FACTS_COMMON, SUPPORTING_FACTS_HEADER
+from ..hotpotqa import Context, Question, Prediction
 
 SYSTEM_PROMPT = """You answer multi-hop questions from the HotpotQA benchmark using Wikipedia paragraphs.
 
@@ -18,65 +18,29 @@ The paragraphs were retrieved automatically: most are distractors, and the ones 
 2. Follow the chain to the sentence that states the answer.
 3. Check the answer is the type the question asks for (person, date, number, place, yes/no, one of the two named entities).
 
-## answer
-- Copy the shortest exact span from the paragraph that answers the question, keeping its wording, e.g. "3,677 seated", "from 1986 to 2013", "Phil Spector". Do not paraphrase, add explanation, or end with a full stop.
-- Match the granularity asked: "which city" -> only the city, "what year" -> only the year.
-- For "which of A or B" questions, answer with the entity's name exactly as written in the question.
-- Answer "yes" or "no" ONLY if the question is a yes/no question (it starts with Is/Are/Was/Were/Do/Does/Did/Can/Could/Has/Have). Otherwise never answer yes/no.
-- If the paragraphs do not contain the answer, answer from your own knowledge. Never answer "unknown", "not mentioned" or similar: a specific guess is always better.
+""" + ANSWER_RULES + """
 
-## supporting_facts
-List the sentences a reader needs to verify the answer, as (title, sentence_index) pairs:
+""" + SUPPORTING_FACTS_HEADER + """
 - Bridge: the sentence linking the question to the intermediate entity AND the sentence giving the answer. These are normally in two different paragraphs.
-- Comparison: for each of the two entities, the sentence stating the compared attribute.
-- Usually 2-3 sentences in total. Do not include background sentences that are not needed.
-- Titles must match a paragraph title exactly, and sentence_index must exist in that paragraph."""
+""" + SUPPORTING_FACTS_COMMON
+
+
+def user_prompt(question: Question, paragraphs: list[Context]) -> str:
+    """The single-hop user message (also used by MultiHopAgent's fallback)."""
+    return f"Paragraphs:\n\n{format_paragraphs(paragraphs)}\n\nQuestion: {question.question}"
 
 
 class SingleHopAgent(Agent):
-    """Read once: pass all of the question's context paragraphs to the LLM in a
-    single call, which returns the answer and the supporting sentences.
+    """Read once: pass all of the question's paragraphs to the LLM in a single call,
+    which returns the answer and the supporting sentences.
+
+    The paragraphs are the dataset's own (question.context); subclasses override
+    `paragraphs` to retrieve them another way (e.g. BM25SingleHopAgent).
     """
 
-    def __init__(self, llm: LLM) -> None:
-        super().__init__(llm)
-
-    @staticmethod
-    def format_paragraphs(paragraphs: list[Context]) -> str:
-        blocks = []
-        for ctx in paragraphs:
-            lines = [f"Title: {ctx.title}"]
-            lines += [f"[{i}] {sentence.strip()}" for i, sentence in enumerate(ctx.sentences)]
-            blocks.append("\n".join(lines))
-        return "\n\n".join(blocks)
-
-    @staticmethod
-    def filter_facts(facts: list[SupportingFact], paragraphs: list[Context]) -> list[SupportingFact]:
-        """Drop hallucinated facts (unknown titles / out-of-range sentence indices) and duplicates."""
-        sizes = {ctx.title: len(ctx.sentences) for ctx in paragraphs}
-        seen: set[tuple[str, int]] = set()
-        valid = []
-        for fact in facts:
-            key = (fact.title, fact.sentence_index)
-            if fact.title in sizes and fact.sentence_index < sizes[fact.title] and key not in seen:
-                seen.add(key)
-                valid.append(fact)
-        return valid
+    def paragraphs(self, question: Question) -> list[Context]:
+        return question.context
 
     def answer(self, question: Question) -> Prediction:
-        paragraphs = question.context
-        user_prompt = (
-            f"Paragraphs:\n\n{self.format_paragraphs(paragraphs)}\n\n"
-            f"Question: {question.question}"
-        )
-        response = self.llm.generate(
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format=AnswerWithFactsOutput,
-        )
-        return Prediction(
-            answer=response.answer.strip(),
-            supporting_facts=self.filter_facts(response.supporting_facts, paragraphs),
-        )
+        paragraphs = self.paragraphs(question)
+        return self.answer_from(paragraphs, SYSTEM_PROMPT, user_prompt(question, paragraphs))
