@@ -9,26 +9,14 @@ PARENTHETICAL_RE = re.compile(r"\s*\([^)]*\)\s*$")
 
 
 def normalise_title(title: str) -> str:
-    """'Ed Wood (film)' -> 'ed wood', so a bridge entity can match its article's title."""
     return PARENTHETICAL_RE.sub("", title).strip().lower()
 
 
+# MultiHopAgent, but each hop's candidates come from a BM25 search over Wikipedia:
+#   hop 1: the question
+#   later hops: the bridge entity, alone and with the question (title matches first),
+#   or with no bridge entity, the question + first sentence of each paragraph read
 class BM25MultiHopAgent(MultiHopAgent):
-    """Multi-hop with our own retrieval: every hop runs a fresh BM25 search over Wikipedia,
-    and the LLM picks the next paragraph(s) from the results.
-
-      - Hop 1: search with the question.
-      - Later hops with a bridge entity: search with the bridge entity on its own (finds
-        its article by title) and with question + bridge entity (adds context); results
-        are merged, and paragraphs whose title matches the bridge entity go first.
-      - Later hops without a bridge entity (the use_bridge_entity=False ablation): search
-        with the question plus the first sentence of each paragraph read so far.
-
-    MultiHopAgent picks from the dataset's 10 paragraphs; this agent changes only where
-    the candidates come from, so the two compare retrieval. Prompts and the answer step
-    are shared.
-    """
-
     def __init__(
         self,
         llm: LLM,
@@ -48,7 +36,7 @@ class BM25MultiHopAgent(MultiHopAgent):
         self.k = k
 
     def search(self, query: str, exclude: set[str]) -> list[Context]:
-        """Top-k paragraphs for the query, skipping titles in `exclude`."""
+        # Top-k paragraphs, skipping titles in `exclude`
         results = self.index.search(query, k=self.k + len(exclude))
         return [ctx for ctx in results if ctx.title not in exclude][: self.k]
 
@@ -67,7 +55,7 @@ class BM25MultiHopAgent(MultiHopAgent):
 
         if bridge_entity:
             queries = [bridge_entity, f"{question.question} {bridge_entity}"]
-            # Interleave the two result lists (entity-only first), dropping duplicates
+            # Interleave both result lists, dropping duplicates
             merged: list[Context] = []
             seen: set[str] = set()
             for pair in zip(*(self.search(q, read) for q in queries)):
@@ -75,12 +63,12 @@ class BM25MultiHopAgent(MultiHopAgent):
                     if ctx.title not in seen:
                         seen.add(ctx.title)
                         merged.append(ctx)
-            # The bridge entity's own article is the most likely next paragraph
+            # The bridge entity's own article goes first
             target = normalise_title(bridge_entity)
-            merged.sort(key=lambda ctx: normalise_title(ctx.title) != target)  # stable sort
+            merged.sort(key=lambda ctx: normalise_title(ctx.title) != target)
             return merged[: self.k], queries
 
-        # No bridge entity: expand the question with what has been read so far
+        # No bridge entity: add what has been read to the query
         first_sentences = " ".join(ctx.sentences[0] for ctx in retrieved if ctx.sentences)
         query = f"{question.question} {first_sentences}"
         return self.search(query, read), [query]

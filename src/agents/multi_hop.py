@@ -8,7 +8,7 @@ from .single_hop import SYSTEM_PROMPT as SINGLE_HOP_ANSWER_PROMPT, user_prompt a
 from ..core import LLM
 from ..hotpotqa import Context, Question, Prediction
 
-# Shared description of HotpotQA, so all three steps reason about the task the same way
+# Task description shared by all three prompts
 TASK_DESCRIPTION = """## How the questions work
 Every question needs facts from two Wikipedia paragraphs:
 - Bridge questions describe an entity indirectly (e.g. "the director of Film X", "the band that released Album Y"). The first paragraph is about an entity named in the question and names the hidden one: the bridge entity. The second paragraph is the Wikipedia article about the bridge entity and holds the answer.
@@ -73,21 +73,10 @@ ANSWER_PROMPT = """You answer questions from the HotpotQA benchmark using Wikipe
 """ + SUPPORTING_FACTS_COMMON
 
 
+# Picks paragraphs from question.context hop by hop, then answers from them.
+# With use_bridge_entity, later hops first name a bridge entity to look up; that is the
+# only difference between the two settings, so they form a clean ablation.
 class MultiHopAgent(Agent):
-    """Hop-by-hop retrieval where the LLM picks paragraphs from the question's context.
-
-    For each hop:
-      - (hops after the first, if use_bridge_entity) the LLM names a bridge entity
-        from the paragraphs retrieved so far;
-      - the LLM selects the next paragraph(s) from those not yet retrieved, given the
-        question, the hop number, the paragraphs retrieved so far and, if enabled,
-        the bridge entity.
-    Finally the LLM answers from the retrieved paragraphs, given the retrieval chain.
-
-    The only difference between use_bridge_entity=True and False is the explicit
-    bridge entity passed to the selection step, so the two settings form a clean ablation.
-    """
-
     def __init__(
         self,
         llm: LLM,
@@ -100,10 +89,10 @@ class MultiHopAgent(Agent):
         self.num_hops = num_hops
         self.paragraphs_per_hop = paragraphs_per_hop
 
+    # Returns (bridge entity, or None if nothing more is needed; reasoning)
     def extract_bridge_entity(
         self, question: Question, retrieved: list[Context]
     ) -> tuple[str | None, str]:
-        """Returns (bridge entity or None if nothing more is needed, the model's reasoning)."""
         response = self.llm.ask(
             BRIDGE_PROMPT,
             f"Question: {question.question}\n\nParagraphs read so far:\n\n{format_paragraphs(retrieved)}",
@@ -112,6 +101,8 @@ class MultiHopAgent(Agent):
         entity = response.bridge_entity.strip()
         return entity or None, response.reasoning
 
+    # Returns (candidates for this hop, search queries used). Here: unread context
+    # paragraphs, no queries. Subclasses override this to retrieve differently.
     def candidates_for_hop(
         self,
         question: Question,
@@ -119,18 +110,14 @@ class MultiHopAgent(Agent):
         retrieved: list[Context],
         bridge_entity: str | None,
     ) -> tuple[list[Context], list[str]]:
-        """Paragraphs the LLM may choose from at this hop, and the search queries used.
-
-        Here: the question's own context paragraphs not read yet (no search, so no queries).
-        Subclasses override this to retrieve candidates another way (e.g. BM25MultiHopAgent).
-        """
         read = {ctx.title for ctx in retrieved}
         return [ctx for ctx in question.context if ctx.title not in read], []
 
+    # Used if no hop selected anything
     def fallback_paragraphs(self, question: Question) -> list[Context]:
-        """Paragraphs to answer from if no hop selected anything."""
         return question.context
 
+    # Returns (selected paragraphs, reasoning)
     def select(
         self,
         question: Question,
@@ -139,7 +126,6 @@ class MultiHopAgent(Agent):
         retrieved: list[Context],
         bridge_entity: str | None,
     ) -> tuple[list[Context], str]:
-        """Returns (selected candidate paragraphs, the model's reasoning)."""
         parts = [
             f"Question: {question.question}",
             f"Hop: {hop + 1} of {self.num_hops}",
@@ -148,8 +134,7 @@ class MultiHopAgent(Agent):
             parts.append(f"Paragraphs already read:\n\n{format_paragraphs(retrieved)}")
         if bridge_entity:
             parts.append(f"Bridge entity to look up next: {bridge_entity}")
-        # Candidates are shown in full (they are short): the first sentence alone often
-        # cannot tell apart entities with similar names
+        # Full paragraphs: the first sentence alone can't tell similar names apart
         parts.append(f"Candidate paragraphs:\n\n{format_candidates(candidates)}")
 
         response = self.llm.ask(
@@ -157,7 +142,7 @@ class MultiHopAgent(Agent):
             "\n\n".join(parts),
             ParagraphSelection,
         )
-        # Keep only valid, unrepeated ids, in the order given, capped at paragraphs_per_hop
+        # Keep valid, unique ids in order, up to paragraphs_per_hop
         valid: list[int] = []
         for i in response.paragraph_ids:
             if 0 <= i < len(candidates) and i not in valid:
@@ -206,8 +191,7 @@ class MultiHopAgent(Agent):
                 f"Retrieval chain:\n{self.format_chain(hops)}\n\n"
                 f"Paragraphs:\n\n{format_paragraphs(retrieved)}",
             )
-        # Selection failed entirely: fall back to single-hop over the fallback paragraphs,
-        # with the single-hop prompt, which is written for ~10 unfiltered paragraphs
+        # Nothing selected: fall back to single-hop
         paragraphs = self.fallback_paragraphs(question)
         return self.answer_from(
             paragraphs, SINGLE_HOP_ANSWER_PROMPT, single_hop_user_prompt(question, paragraphs)

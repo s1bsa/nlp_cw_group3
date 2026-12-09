@@ -5,7 +5,7 @@ from ..hotpotqa import SupportingFact
 class AnswerOutput(BaseModel):
     answer: str
 
-# `reasoning` comes first in each schema so the model reasons before it commits to an answer
+# `reasoning` comes first so the model reasons before answering
 
 class ParagraphSelection(BaseModel):
     reasoning: str

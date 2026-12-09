@@ -1,4 +1,4 @@
-"""Helpers shared by the agents: paragraphs -> prompt text, and cleaning the LLM's facts."""
+# Prompt formatting and fact filtering shared by the agents
 
 from ..hotpotqa import Context, SupportingFact
 
@@ -8,18 +8,18 @@ def format_paragraph(ctx: Context, header: str) -> str:
     return "\n".join(lines)
 
 
+# "Title: ..." followed by numbered sentences
 def format_paragraphs(paragraphs: list[Context]) -> str:
-    """'Title: ...' followed by numbered sentences, for every paragraph."""
     return "\n\n".join(format_paragraph(ctx, f"Title: {ctx.title}") for ctx in paragraphs)
 
 
+# Same, but each title gets an id "(i)" for the LLM to pick
 def format_candidates(candidates: list[Context]) -> str:
-    """Like format_paragraphs, but each title gets an id '(i)' for the LLM to pick."""
     return "\n\n".join(format_paragraph(ctx, f"({i}) {ctx.title}") for i, ctx in enumerate(candidates))
 
 
+# Drop facts with unknown titles or sentence indices, and duplicates
 def filter_facts(facts: list[SupportingFact], paragraphs: list[Context]) -> list[SupportingFact]:
-    """Drop hallucinated facts (unknown titles / out-of-range sentence indices) and duplicates."""
     sizes = {ctx.title: len(ctx.sentences) for ctx in paragraphs}
     seen: set[tuple[str, int]] = set()
     valid = []

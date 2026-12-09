@@ -25,19 +25,13 @@ The paragraphs were retrieved automatically: most are distractors, and the ones 
 """ + SUPPORTING_FACTS_COMMON
 
 
+# Also used by MultiHopAgent's fallback
 def user_prompt(question: Question, paragraphs: list[Context]) -> str:
-    """The single-hop user message (also used by MultiHopAgent's fallback)."""
     return f"Paragraphs:\n\n{format_paragraphs(paragraphs)}\n\nQuestion: {question.question}"
 
 
+# Answers from all paragraphs in one LLM call. Subclasses override `paragraphs` to retrieve them differently
 class SingleHopAgent(Agent):
-    """Read once: pass all of the question's paragraphs to the LLM in a single call,
-    which returns the answer and the supporting sentences.
-
-    The paragraphs are the dataset's own (question.context); subclasses override
-    `paragraphs` to retrieve them another way (e.g. BM25SingleHopAgent).
-    """
-
     def paragraphs(self, question: Question) -> list[Context]:
         return question.context
 

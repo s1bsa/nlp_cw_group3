@@ -4,14 +4,8 @@ from ..hotpotqa import Context, Question
 from ..retrieval import BM25Index
 
 
+# SingleHopAgent, but the paragraphs come from one BM25 search instead of question.context
 class BM25SingleHopAgent(SingleHopAgent):
-    """Single-hop RAG with our own retrieval: one BM25 search with the question,
-    then the same answer prompt as SingleHopAgent over the top-k paragraphs.
-
-    SingleHopAgent reads the dataset's own top-10 paragraphs (question.context);
-    this agent replaces them with our BM25 results, so the two compare retrievers.
-    """
-
     def __init__(self, llm: LLM, index: BM25Index, k: int = 10) -> None:
         super().__init__(llm)
         self.index = index

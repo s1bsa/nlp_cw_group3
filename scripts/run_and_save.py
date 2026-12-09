@@ -10,8 +10,6 @@ from itertools import islice
 import json
 
 NUM_QUESTIONS = 100
-# Questions answered at the same time. Raise it to go faster; lower it if you hit the
-# API rate limit often (429 errors are retried automatically, but too many slow the run)
 NUM_WORKERS = 4
 BM25_INDEX_PATH = Path("data/bm25_index")  # folder built by scripts/build_bm25_index.py  
 
@@ -34,15 +32,17 @@ def main() -> None:
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
     llm = LLM(settings)
-    # Agents are built only when chosen, so the BM25 index (slow, large) only loads when needed
+    # Agents are built only when chosen, so the BM25 index only loads when needed
     agents = {
         "zero_shot": lambda: ZeroShotAgent(llm),
         "single_hop": lambda: SingleHopAgent(llm),
         "bm25_single_hop": lambda: BM25SingleHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10),
         "multi_hop": lambda: MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1),
+        "multi_hop_no_bridge": lambda: MultiHopAgent(llm, use_bridge_entity=False, num_hops=2, paragraphs_per_hop=1),
         "bm25_multi_hop": lambda: BM25MultiHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1,),
+        "bm25_multi_hop_no_bridge": lambda: BM25MultiHopAgent(llm, BM25Index.load(BM25_INDEX_PATH), k=10, use_bridge_entity=False, num_hops=2, paragraphs_per_hop=1,),
     }
-    agent_name = "bm25_multi_hop"  # you can swap agents
+    agent_name = "bm25_multi_hop_no_bridge"  
     agent = agents[agent_name]()
     file_name = f"predictions_{agent_name}.json"
 
@@ -51,8 +51,6 @@ def main() -> None:
     predictions: dict[str, Prediction] = {}
     failed: list[str] = []
 
-    # Questions run in parallel threads: the agents spend nearly all their time waiting
-    # for the API. Results are collected here in the main thread, as each one finishes.
     executor = ThreadPoolExecutor(max_workers=NUM_WORKERS)
     futures = {executor.submit(agent.answer, question): question for question in questions}
     try:
@@ -61,23 +59,22 @@ def main() -> None:
             try:
                 predictions[question.id] = future.result()
             except Exception as error:
-                # Record an empty prediction so one failure doesn't stop the run (it scores 0)
+                # Record an empty prediction so one failure doesn't stop the run 
                 print(f"Failed on {question.id}: {error}")
                 predictions[question.id] = Prediction(answer="", supporting_facts=[])
                 failed.append(question.id)
 
-            # Save after every question (in dataset order) so progress survives a crash or Ctrl+C
+            # save after every question
             ordered = {q.id: predictions[q.id] for q in questions if q.id in predictions}
             save_predictions(ordered, file_name)
             print(f"{done}/{len(questions)} done ({len(failed)} failed)")
     finally:
-        # On Ctrl+C, drop questions that have not started instead of waiting for them all
         executor.shutdown(wait=False, cancel_futures=True)
 
     if failed:
         print(f"\n{len(failed)} questions failed and were scored as empty answers: {failed}")
 
-    # Gold file for the same questions only
+    # gold file for the same questions only for comparison
     with open(settings.DATASET_PATH, encoding="utf-8") as f:
         gold = json.load(f)
     subset = [q for q in gold if q["_id"] in predictions]
