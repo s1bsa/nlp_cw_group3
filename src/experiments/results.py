@@ -3,13 +3,14 @@ from datetime import datetime
 from pathlib import Path
 
 from ..agents import Agent
+from .metrics import EvaluationResult
 
 
 class ResultsWriter:
     def __init__(self, output: Path) -> None:
         self.output = output
 
-    def write(self, metrics: dict[str, float], agent: Agent, num_predictions: int) -> Path:
+    def write(self, result: EvaluationResult, agent: Agent) -> Path:
         timestamp = datetime.now()
         agent_name = type(agent).__name__
 
@@ -19,8 +20,12 @@ class ResultsWriter:
             "model": agent.llm.model,
             "temperature": agent.llm.temperature,
             "max_tokens": agent.llm.max_tokens,
-            "num_predictions": num_predictions,
-            "metrics": metrics,
+            "num_predictions": len(result.per_question),
+            "metrics": result.summary.model_dump(),
+            "per_question": {
+                question_id: entry.model_dump()
+                for question_id, entry in result.per_question.items()
+            },
         }
 
         self.output.mkdir(parents=True, exist_ok=True)

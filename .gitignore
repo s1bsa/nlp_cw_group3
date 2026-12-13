@@ -8,6 +8,7 @@ data/*
 
 # Results
 results/*
+!results/.gitkeep
 
 # OS / Editor
 .DS_Store

@@ -7,7 +7,6 @@ from src.hotpotqa import HotpotQADataset
 
 def main(num_predictions: int | None = None) -> None:
     settings = Settings()
-
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
     num_predictions = num_predictions if num_predictions is not None else len(dataset)
@@ -19,10 +18,10 @@ def main(num_predictions: int | None = None) -> None:
     predictions = runner.run(num_predictions)
 
     evaluator = HotpotQAEvaluator(dataset)
-    results = evaluator.evaluate(predictions)
+    result = evaluator.evaluate(predictions)
 
     writer = ResultsWriter(settings.RESULTS_PATH)
-    path = writer.write(results, zero_shot, num_predictions)
+    path = writer.write(result, zero_shot)
     print(f"Saved results to {path}")
 
 
