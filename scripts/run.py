@@ -1,9 +1,8 @@
 import argparse
-import ujson as json
 
 from src.agents import AgentName, build_agent
 from src.core import Settings
-from src.experiments import Experiment, HotpotQAEvaluator, ResultsWriter, Runner
+from src.experiments import Cache, Experiment, HotpotQAEvaluator, ResultsWriter, Runner
 from src.hotpotqa import HotpotQADataset
 
 EXPERIMENTS = [
@@ -50,11 +49,12 @@ def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
     evaluator = HotpotQAEvaluator(dataset)
+    cache = Cache(settings.RESULTS_PATH / "cache" / f"{experiment.experiment_name}.jsonl")
     writer = ResultsWriter(experiment=experiment, output=settings.RESULTS_PATH)
 
     agent = build_agent(experiment.agent, experiment.parameters, settings)
-
-    runner = Runner(dataset, agent, num_workers=num_workers)
+    
+    runner = Runner(dataset, agent, cache=cache, num_workers=num_workers)
     predictions = runner.run(num_predictions)
     if runner.failed:
         print(f"{len(runner.failed)} questions failed and were scored as empty answers: {runner.failed}")
@@ -65,7 +65,10 @@ def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
     result = evaluator.evaluate(predictions)
 
     per_questions_path = writer.write(result, agent, failed=runner.failed)
-    print(f"Saved per-questions results to {per_questions_path}")
+    print(f"Saved per-question results to {per_questions_path}")
+
+    if not runner.failed:
+        cache.path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
