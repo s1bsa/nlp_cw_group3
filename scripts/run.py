@@ -1,4 +1,5 @@
 import argparse
+import ujson as json
 
 from src.agents import AgentName, build_agent
 from src.core import Settings
@@ -43,12 +44,14 @@ EXPERIMENTS = [
 
 
 def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
+    experiment = EXPERIMENTS[-2]
+
     settings = Settings()
     dataset = HotpotQADataset(settings.DATASET_PATH)
 
-    num_predictions = num_predictions if num_predictions is not None else len(dataset)
+    evaluator = HotpotQAEvaluator(dataset)
+    writer = ResultsWriter(experiment=experiment, output=settings.RESULTS_PATH)
 
-    experiment = EXPERIMENTS[-2]
     agent = build_agent(experiment.agent, experiment.parameters, settings)
 
     runner = Runner(dataset, agent, num_workers=num_workers)
@@ -56,12 +59,13 @@ def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
     if runner.failed:
         print(f"{len(runner.failed)} questions failed and were scored as empty answers: {runner.failed}")
 
-    evaluator = HotpotQAEvaluator(dataset)
+    predictions_path = writer.write_predictions(predictions)
+    print(f"Saved predictions to {predictions_path}")
+
     result = evaluator.evaluate(predictions)
 
-    writer = ResultsWriter(experiment=experiment, output=settings.RESULTS_PATH)
-    path = writer.write(result, agent, failed=runner.failed)
-    print(f"Saved results to {path}")
+    per_questions_path = writer.write(result, agent, failed=runner.failed)
+    print(f"Saved per-questions results to {per_questions_path}")
 
 
 if __name__ == "__main__":
