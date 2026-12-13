@@ -26,8 +26,9 @@ python3 scripts/hotpot_evaluate_v1.py <path_to_prediction> ./data/hotpot_dev_ful
 
 ## Development
 
-To run the `run.py` script
+Run the zero-shot agent on the dev set, evaluate its predictions and save the results to `./results`:
 
 ```bash
-python3 -m scripts.run
+python3 -m scripts.run          # All questions
+python3 -m scripts.run --n 3    # First 3 questions only
 ```
