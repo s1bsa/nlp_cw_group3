@@ -42,8 +42,11 @@ EXPERIMENTS = [
 ]
 
 
-def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
-    experiment = EXPERIMENTS[-2]
+def main(experiment_name: str, num_predictions: int | None = None, num_workers: int = 1) -> None:
+    experiment = next(
+        experiment for experiment in EXPERIMENTS
+        if experiment.experiment_name == experiment_name
+    )
 
     settings = Settings()
     dataset = HotpotQADataset(settings.DATASET_PATH)
@@ -72,8 +75,10 @@ def main(num_predictions: int | None = None, num_workers: int = 1) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Run HotpotQA experiments")
+    parser.add_argument("--experiment",type=str, required=True, choices=[exp.experiment_name for exp in EXPERIMENTS], help="Experiment to run")
     parser.add_argument("--n", type=int, help="Number of questions to run")
-    parser.add_argument("--workers", type=int, default=1, help="Questions answered in parallel")
+    parser.add_argument("--workers",type=int, default=1, help="Questions answered in parallel")
+
     args = parser.parse_args()
-    main(num_predictions=args.n, num_workers=args.workers)
+    main(experiment_name=args.experiment, num_predictions=args.n, num_workers=args.workers)
