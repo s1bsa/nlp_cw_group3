@@ -1,14 +1,15 @@
-from src.agents.zero_shot import ZeroShotAgent
-from src.agents import SingleHopAgent
-from src.agents.multi_hop import MultiHopAgent
+import argparse
+
+from src.agents import ZeroShotAgent
 from src.core import LLM, Settings
-from src.experiments import Runner
+from src.experiments import HotpotQAEvaluator, ResultsWriter, Runner
 from src.hotpotqa import HotpotQADataset
 
-def main() -> None:
+def main(num_predictions: int | None = None) -> None:
     settings = Settings()
-
     dataset = HotpotQADataset(settings.DATASET_PATH)
+
+    num_predictions = num_predictions if num_predictions is not None else len(dataset)
 
     llm = LLM(settings)
     zero_shot = ZeroShotAgent(llm)
@@ -16,10 +17,19 @@ def main() -> None:
     multi_hop = MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1)
     agent = single_hop  # you can swap agents
 
-    runner = Runner(dataset, agent)
-    predictions = runner.run(2)
-    print(predictions)
+    runner = Runner(dataset, zero_shot)
+    predictions = runner.run(num_predictions)
+
+    evaluator = HotpotQAEvaluator(dataset)
+    result = evaluator.evaluate(predictions)
+
+    writer = ResultsWriter(settings.RESULTS_PATH)
+    path = writer.write(result, zero_shot)
+    print(f"Saved results to {path}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--n", type=int, help="Number of questions to run")
+    args = parser.parse_args()
+    main(num_predictions=args.n)

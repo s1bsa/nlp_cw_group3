@@ -1,0 +1,37 @@
+import json
+from datetime import datetime
+from pathlib import Path
+
+from ..agents import Agent
+from .metrics import EvaluationResult
+
+
+class ResultsWriter:
+    def __init__(self, output: Path) -> None:
+        self.output = output
+
+    def write(self, result: EvaluationResult, agent: Agent) -> Path:
+        timestamp = datetime.now()
+        agent_name = type(agent).__name__
+
+        record = {
+            "timestamp": timestamp.isoformat(timespec="seconds"),
+            "agent": agent_name,
+            "model": agent.llm.model,
+            "temperature": agent.llm.temperature,
+            "max_tokens": agent.llm.max_tokens,
+            "num_predictions": len(result.per_question),
+            "metrics": result.summary.model_dump(),
+            "per_question": {
+                question_id: entry.model_dump()
+                for question_id, entry in result.per_question.items()
+            },
+        }
+
+        self.output.mkdir(parents=True, exist_ok=True)
+        path = self.output / f"{timestamp:%Y%m%d-%H%M%S}_{agent_name}_{agent.llm.model}.json"
+
+        with path.open("x", encoding="utf-8") as file:
+            json.dump(record, file, indent=2)
+
+        return path

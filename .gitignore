@@ -6,6 +6,10 @@ __pycache__/
 data/*
 !data/.gitkeep
 
+# Results
+results/*
+!results/.gitkeep
+
 # OS / Editor
 .DS_Store
 Thumbs.db
