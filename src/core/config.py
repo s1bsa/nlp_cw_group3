@@ -21,4 +21,5 @@ class Settings(BaseSettings):
     MAX_ELAPSED_TIME: int = 300_000
 
     DATASET_PATH: Path = Path("./data/hotpot_dev_fullwiki_v1.json")
+    BM25_INDEX_PATH: Path = Path("./data/bm25_index")
     RESULTS_PATH: Path = Path("./results")
