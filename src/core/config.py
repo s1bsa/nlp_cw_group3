@@ -13,7 +13,12 @@ class Settings(BaseSettings):
     MODEL: str
 
     TEMPERATURE: float = 0.0
-    MAX_TOKENS: int = 256
+    MAX_TOKENS: int = 1024
+
+    INITIAL_INTERVAL: int = 1_000
+    MAX_INTERVAL: int = 60_000
+    BACKOFF_EXPONENT: float = 1.5
+    MAX_ELAPSED_TIME: int = 300_000
 
     DATASET_PATH: Path = Path("./data/hotpot_dev_fullwiki_v1.json")
     RESULTS_PATH: Path = Path("./results")

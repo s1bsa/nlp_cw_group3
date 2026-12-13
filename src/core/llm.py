@@ -8,37 +8,21 @@ from .config import Settings
 
 T = TypeVar("T", bound=BaseModel)
 
-# Retry rate limits (429) and server errors (5xx) with exponential backoff:
-# wait 1s, 2s, 4s, ... (capped at 60s per wait), give up after 5 minutes in total.
-# If the API sends a Retry-After header, the SDK waits exactly that long instead.
-RETRY_CONFIG = RetryConfig(
-    strategy="backoff",
-    backoff=BackoffStrategy(
-        initial_interval=1_000,   # ms
-        max_interval=60_000,      # ms
-        exponent=2.0,
-        max_elapsed_time=300_000, # ms
-    ),
-    retry_connection_errors=True,
-)
-
 class LLM:
-
-    CONFIG = RetryConfig(
-        strategy="backoff",
-        backoff=BackoffStrategy(
-            initial_interval=1_000,
-            max_interval=60_000,
-            exponent=2.0,
-            max_elapsed_time=300_000,
-        ),
-        retry_connection_errors=True,
-    )
 
     def __init__(self, settings: Settings) -> None:
         self.client = Mistral(
             api_key=settings.API_KEY.get_secret_value(),
-            retry_config=self.CONFIG,
+            retry_config=RetryConfig(
+                strategy="backoff",
+                backoff=BackoffStrategy(
+                    initial_interval=settings.INITIAL_INTERVAL,
+                    max_interval=settings.MAX_INTERVAL,
+                    exponent=settings.BACKOFF_EXPONENT,
+                    max_elapsed_time=settings.MAX_ELAPSED_TIME,
+                ),
+                retry_connection_errors=True,
+            )
         )
         self.model = settings.MODEL
         self.temperature = settings.TEMPERATURE

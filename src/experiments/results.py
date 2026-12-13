@@ -10,7 +10,7 @@ class ResultsWriter:
     def __init__(self, output: Path) -> None:
         self.output = output
 
-    def write(self, result: EvaluationResult, agent: Agent) -> Path:
+    def write(self, result: EvaluationResult, agent: Agent, failed: list[str] | None = None) -> Path:
         timestamp = datetime.now()
         agent_name = type(agent).__name__
 
@@ -21,9 +21,13 @@ class ResultsWriter:
             "temperature": agent.llm.temperature,
             "max_tokens": agent.llm.max_tokens,
             "num_predictions": len(result.per_question),
+            "failed": failed or [],
             "metrics": result.summary.model_dump(),
             "per_question": {
-                question_id: entry.model_dump()
+                question_id: {
+                    **entry.model_dump(),
+                    "trace": agent.traces.get(question_id)
+                }
                 for question_id, entry in result.per_question.items()
             },
         }
