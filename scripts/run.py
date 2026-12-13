@@ -1,6 +1,6 @@
 import argparse
 
-from src.agents import ZeroShotAgent
+from src.agents import ZeroShotAgent, SingleHopAgent, MultiHopAgent
 from src.core import LLM, Settings
 from src.experiments import HotpotQAEvaluator, ResultsWriter, Runner
 from src.hotpotqa import HotpotQADataset
@@ -15,16 +15,16 @@ def main(num_predictions: int | None = None) -> None:
     zero_shot = ZeroShotAgent(llm)
     single_hop = SingleHopAgent(llm)
     multi_hop = MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1)
-    agent = single_hop  # you can swap agents
+    agent = multi_hop  # you can swap agents
 
-    runner = Runner(dataset, zero_shot)
+    runner = Runner(dataset, agent)
     predictions = runner.run(num_predictions)
 
     evaluator = HotpotQAEvaluator(dataset)
     result = evaluator.evaluate(predictions)
 
     writer = ResultsWriter(settings.RESULTS_PATH)
-    path = writer.write(result, zero_shot)
+    path = writer.write(result, agent)
     print(f"Saved results to {path}")
 
 
