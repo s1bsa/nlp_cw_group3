@@ -8,6 +8,20 @@ from .config import Settings
 
 T = TypeVar("T", bound=BaseModel)
 
+# Retry rate limits (429) and server errors (5xx) with exponential backoff:
+# wait 1s, 2s, 4s, ... (capped at 60s per wait), give up after 5 minutes in total.
+# If the API sends a Retry-After header, the SDK waits exactly that long instead.
+RETRY_CONFIG = RetryConfig(
+    strategy="backoff",
+    backoff=BackoffStrategy(
+        initial_interval=1_000,   # ms
+        max_interval=60_000,      # ms
+        exponent=2.0,
+        max_elapsed_time=300_000, # ms
+    ),
+    retry_connection_errors=True,
+)
+
 class LLM:
 
     CONFIG = RetryConfig(
@@ -42,4 +56,14 @@ class LLM:
         if parsed is None:
             raise ValueError("LLM returned no structured output")
         return parsed
+
+    def ask(self, system: str, user: str, response_format: type[T]) -> T:
+        """One system prompt + one user message: the shape of every call the agents make."""
+        return self.generate(
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            response_format=response_format,
+        )
     

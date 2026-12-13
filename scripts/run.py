@@ -13,6 +13,9 @@ def main(num_predictions: int | None = None) -> None:
 
     llm = LLM(settings)
     zero_shot = ZeroShotAgent(llm)
+    single_hop = SingleHopAgent(llm)
+    multi_hop = MultiHopAgent(llm, use_bridge_entity=True, num_hops=2, paragraphs_per_hop=1)
+    agent = single_hop  # you can swap agents
 
     runner = Runner(dataset, zero_shot)
     predictions = runner.run(num_predictions)
