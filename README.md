@@ -14,7 +14,21 @@ cp .env.example .env
 ```
 
 Go to KEATS and download the `hotpot_dev_fullwiki_v1.json` file and move it into the data directory.
-Open `.env` and replace `<your-api-key>` with your own Mistral API key:.
+Open `.env` and replace `<your-api-key>` with your own Mistral API key.
+
+## BM25 index
+
+
+## Development
+
+Run the experiment on the dev set, evaluate its predictions and save the results to `./results`:
+
+```bash
+python3 -m scripts.run --help                              # List the experiments and options
+python3 -m scripts.run --experiment zero_shot              # All questions using zero_shot experiment
+python3 -m scripts.run --experiment zero_shot --n 3        # First 3 questions only
+python3 -m scripts.run --experiment zero_shot --workers 4  # 4 questions answered in parallel
+```
 
 ## Evaluation
 
@@ -22,13 +36,4 @@ Run the evaluation script
 
 ```bash
 python3 scripts/hotpot_evaluate_v1.py <path_to_prediction> ./data/hotpot_dev_fullwiki_v1.json
-```
-
-## Development
-
-Run the zero-shot agent on the dev set, evaluate its predictions and save the results to `./results`:
-
-```bash
-python3 -m scripts.run          # All questions
-python3 -m scripts.run --n 3    # First 3 questions only
 ```
