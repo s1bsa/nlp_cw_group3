@@ -18,6 +18,13 @@ Open `.env` and replace `<your-api-key>` with your own Mistral API key.
 
 ## BM25 index
 
+The `bm25_single_hop`, `bm25_multi_hop` and `bm25_multi_hop_no_bridge` experiments retrieve paragraphs from a BM25 index over Wikipedia instead of using the question's own `context`. Build the index once before running them. It is saved to `./data/bm25_index` and is not committed to git.
+
+Build the index:
+
+```bash
+python3 -m scripts.build_bm25_index --from-dataset
+```
 
 ## Development
 
