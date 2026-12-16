@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+
+# Data
+data/*
+!data/.gitkeep
+
+# Cache
+results/cache/*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment
+.env
