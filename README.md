@@ -2,6 +2,8 @@
 
 Repository for shared work on 6CCSANLP coursework.
 
+**Repository:** https://github.com/s1bsa/nlp_cw_group3
+
 ## Setup / Install
 
 Create virtual environment and install dependencies
